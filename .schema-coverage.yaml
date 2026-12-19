@@ -1,0 +1,132 @@
+# Provider arguments and blocks this module deliberately does not expose.
+#
+# `just schema-coverage` (and CI) compares every resource in the module with the provider schema and
+# fails on any argument or block the module does not set, any deprecated or removed one it still
+# sets, and a missing timeouts block. A gap left on purpose is listed here with the reason, so the
+# decision is reviewed in the pull request. path is the resource type, then the argument or block,
+# with nested blocks separated by dots. An entry that no longer matches a gap fails the check too.
+#
+# azapi_resource and azapi_update_resource are generic: most of what is excluded below is HTTP
+# plumbing (extra headers and query parameters per verb, a cross-resource mutex, write-only bodies)
+# that the App Service Environment API does not use. The module's interface is that of
+# terraform-azurerm-app-service-environment, so nothing here becomes an input.
+
+exclusions:
+  # azapi_resource.this: the environment (Microsoft.Web/hostingEnvironments).
+  - path: azapi_resource.create_headers
+    reason: >-
+      Extra request headers. azurerm's ASE PUT sends none.
+  - path: azapi_resource.create_query_parameters
+    reason: >-
+      Extra query parameters. azapi adds api-version from type; azurerm's PUT sends nothing else.
+  - path: azapi_resource.read_headers
+    reason: >-
+      Extra request headers. The GET takes none.
+  - path: azapi_resource.read_query_parameters
+    reason: >-
+      Extra query parameters. The GET takes none besides api-version.
+  - path: azapi_resource.update_headers
+    reason: >-
+      Extra request headers. Updates are PUTs of the same body, which take none.
+  - path: azapi_resource.update_query_parameters
+    reason: >-
+      Extra query parameters. Updates take none besides api-version.
+  - path: azapi_resource.delete_headers
+    reason: >-
+      Extra request headers. azurerm's DELETE sends none; its one query parameter, forceDelete=false,
+      is set through delete_query_parameters.
+  - path: azapi_resource.ignore_body_changes
+    reason: >-
+      Not used, and not to be added: on an update with ignore_body_changes set, azapi passes the body
+      through the embedded schema's writable properties, which have no identity for
+      Microsoft.Web/hostingEnvironments, so the identity would be dropped from the PUT. Terraform owns
+      the whole body instead.
+  - path: azapi_resource.ignore_casing
+    reason: >-
+      Left at azapi's default, so casing drift in a returned value shows in the plan rather than
+      being hidden. Replacement never depends on it: replace_triggers_external_values compares the
+      inputs, with the subnet id lower-cased.
+  - path: azapi_resource.ignore_missing_property
+    reason: >-
+      Left at azapi's default (true). The ASE body holds no write-only property the service omits on
+      read.
+  - path: azapi_resource.ignore_null_property
+    reason: >-
+      The body is built without nulls (dedicatedHostCount is 0 when unset, as azurerm sends it), so
+      there is nothing for it to act on.
+  - path: azapi_resource.ignore_other_items_in_list
+    reason: >-
+      Deprecated by azapi. The module owns the whole clusterSettings list, so a setting added outside
+      Terraform shows as drift, as it does with azurerm.
+  - path: azapi_resource.list_unique_id_property
+    reason: >-
+      azapi already matches list items by name, which is the key of each clusterSettings entry.
+  - path: azapi_resource.locks
+    reason: >-
+      A mutex across azapi resources that write to the same parent. Each ASE is written by its own
+      resource and then its networking configuration, which Terraform already orders by reference.
+  - path: azapi_resource.replace_triggers_refs
+    reason: >-
+      It compares the body in state, which after a read or a move from azurerm holds what Azure
+      returned, so a value returned in another shape or casing would replace an ASE.
+      replace_triggers_external_values compares the inputs instead, and is skipped on the first plan
+      after a move.
+  - path: azapi_resource.retry
+    reason: >-
+      azapi already retries throttling and transient errors. The azurerm module has no retry input,
+      and this module keeps its interface.
+  - path: azapi_resource.sensitive_body
+    reason: >-
+      Write-only body. An ASE holds no secret.
+  - path: azapi_resource.sensitive_body_version
+    reason: >-
+      Only meaningful with sensitive_body, which the module does not use.
+
+  # azapi_update_resource.networking: the networking configuration
+  # (Microsoft.Web/hostingEnvironments/configurations, name networking).
+  - path: azapi_update_resource.ignore_casing
+    reason: >-
+      Left at azapi's default. The body is two booleans.
+  - path: azapi_update_resource.ignore_missing_property
+    reason: >-
+      Left at azapi's default (true). Both properties are always returned.
+  - path: azapi_update_resource.ignore_other_items_in_list
+    reason: >-
+      Deprecated by azapi, and the body holds no list.
+  - path: azapi_update_resource.list_unique_id_property
+    reason: >-
+      The body holds no list.
+  - path: azapi_update_resource.locks
+    reason: >-
+      Terraform orders the networking PUT after the ASE PUT by reference; nothing else writes to it.
+  - path: azapi_update_resource.read_headers
+    reason: >-
+      Extra request headers. The GET takes none.
+  - path: azapi_update_resource.read_override
+    reason: >-
+      For APIs that need a POST to read. The networking configuration is read with a GET.
+  - path: azapi_update_resource.read_query_parameters
+    reason: >-
+      Extra query parameters. The GET takes none besides api-version.
+  - path: azapi_update_resource.replace_triggers_external_values
+    reason: >-
+      The networking configuration exists as long as its ASE does and is never created or deleted,
+      so there is nothing to replace.
+  - path: azapi_update_resource.resource_id
+    reason: >-
+      The configuration is addressed by name (networking) and parent_id (the ASE) instead.
+  - path: azapi_update_resource.retry
+    reason: >-
+      azapi already retries throttling and transient errors. The azurerm module has no retry input.
+  - path: azapi_update_resource.sensitive_body
+    reason: >-
+      Write-only body. The networking configuration holds no secret.
+  - path: azapi_update_resource.sensitive_body_version
+    reason: >-
+      Only meaningful with sensitive_body, which the module does not use.
+  - path: azapi_update_resource.update_headers
+    reason: >-
+      Extra request headers. azurerm's networking PUT sends none.
+  - path: azapi_update_resource.update_query_parameters
+    reason: >-
+      Extra query parameters. azurerm's networking PUT sends none besides api-version.
