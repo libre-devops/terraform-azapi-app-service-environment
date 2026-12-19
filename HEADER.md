@@ -237,6 +237,11 @@ Where it differs:
 - **No settle wait on the networking configuration.** azurerm polls the configuration every 10
   seconds until the GET returns what it sent. azapi PUTs then GETs once; a value Azure applies a
   little later shows at the next refresh.
+- **The networking PUT is its own resource, and the outputs wait for it.** azurerm writes the
+  configuration inside the ASE resource, so whatever takes the ASE id starts after it. Here it is
+  `azapi_update_resource.networking`, and every output that hands the ASE on has a `depends_on` on
+  it. An App Service plan create that overlaps a write on its ASE can time out at the gateway and
+  leave a plan that stays in "Creating" with no worker. Delete such a plan and create it again.
 - **The networking PUT is merged.** azurerm sends only its two properties. `azapi_update_resource`
   GETs the configuration, merges them in and PUTs the result, so `ftpEnabled` and
   `inboundIpAddressOverride` keep whatever Azure holds.
