@@ -369,7 +369,7 @@ run "identity_defaults_to_system_assigned" {
   }
 }
 
-run "identity_none_leaves_it_out" {
+run "identity_none_is_sent_as_none" {
   command = plan
 
   variables {
@@ -382,13 +382,17 @@ run "identity_none_leaves_it_out" {
   }
 
   assert {
-    condition     = length(azapi_resource.this["ase-ldo-uks-tst-001"].identity) == 0
-    error_message = "identity = { type = \"None\" } should leave the identity block out."
+    condition = (
+      length(azapi_resource.this["ase-ldo-uks-tst-001"].identity) == 1 &&
+      azapi_resource.this["ase-ldo-uks-tst-001"].identity[0].type == "None" &&
+      azapi_resource.this["ase-ldo-uks-tst-001"].identity[0].identity_ids == null
+    )
+    error_message = "With schema validation off, identity = { type = \"None\" } should be sent as type None, so ARM removes an identity the ASE has."
   }
 
   assert {
     condition     = output.identity_principal_ids["ase-ldo-uks-tst-001"] == null
-    error_message = "An ASE with no identity should have a null principal id."
+    error_message = "An ASE with identity None should have a null principal id."
   }
 }
 
@@ -462,6 +466,16 @@ run "schema_validation_works_without_an_identity" {
   assert {
     condition     = azapi_resource.this["ase-ldo-uks-tst-001"].schema_validation_enabled == true
     error_message = "schema_validation_enabled should pass through."
+  }
+
+  assert {
+    condition     = length(azapi_resource.this["ase-ldo-uks-tst-001"].identity) == 0
+    error_message = "With schema validation on, identity None should leave the identity block out: azapi's embedded schema has no identity for this type."
+  }
+
+  assert {
+    condition     = output.identity_principal_ids["ase-ldo-uks-tst-001"] == null
+    error_message = "An ASE with identity None should have a null principal id."
   }
 }
 

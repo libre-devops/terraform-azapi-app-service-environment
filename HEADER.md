@@ -105,7 +105,7 @@ Added:
 
 | Name | Kind | Default | Purpose |
 |------|------|---------|---------|
-| `identity` | per-ASE input | unset, meaning SystemAssigned | `{ type = "None" }` for no identity; `UserAssigned` or `"SystemAssigned, UserAssigned"` with `identity_ids` |
+| `identity` | per-ASE input | unset, meaning SystemAssigned | `{ type = "None" }` for no identity (sent as type `None`); `UserAssigned` or `"SystemAssigned, UserAssigned"` with `identity_ids` |
 | `identity_principal_ids` | output | | ASE name to the system-assigned principal id, `null` where there is none |
 | `app_service_environment_api_version` | input | `2022-03-01` | ASE PUT, GET, DELETE and the inbound dependencies list |
 | `networking_configuration_api_version` | input | `2022-03-01` | `configurations/networking` |
@@ -114,9 +114,12 @@ Added:
 
 ## Identity
 
-Leave `identity` unset for a system-assigned identity. `{ type = "None" }` leaves the ASE without
-one. `UserAssigned` and `"SystemAssigned, UserAssigned"` require `identity_ids`; the other types
-refuse them.
+Leave `identity` unset for a system-assigned identity. `{ type = "None" }` is sent as identity type
+`None`, so an identity already on the ASE is removed: ARM keeps an identity when a PUT leaves the
+identity property out. With `schema_validation_enabled = true` the block is left out instead, and
+ARM keeps whatever identity is there. `UserAssigned` and `"SystemAssigned, UserAssigned"` require
+`identity_ids`; the other types refuse them. `identity_principal_ids` is `null` for `None` and for
+`UserAssigned` alone.
 
 What azapi 2.14.0 does with it, from its source:
 
@@ -132,7 +135,8 @@ What azapi 2.14.0 does with it, from its source:
   `terraform validate` fails with "`identity` is not expected here" at 2022-03-01, 2023-01-01 and
   2025-03-01, and an api-version newer than azapi's schema fails as unknown. So
   `schema_validation_enabled` defaults to `false`, and a validation refuses `true` unless every
-  environment sets `identity = { type = "None" }`.
+  environment sets `identity = { type = "None" }`. With validation on, the module leaves the
+  identity block out for `None`, so an identity already on an ASE stays.
 
 2022-03-01 is the default api-version because Learn's template uses it with identity. azapi's
 embedded schema has the same writable ASE and networking properties at 2022-03-01, 2022-09-01,
@@ -141,7 +145,9 @@ embedded schema has the same writable ASE and networking properties at 2022-03-0
 > **Not yet proven live.** No live apply of this module has run. If the ASE GET at the chosen
 > api-version did not return `identity`, every plan would show the identity again. The live
 > self-test (`run-live-ase=true`) should be the first check: a second plan after the apply must show
-> no changes, and `identity_principal_ids` must be set.
+> no changes, and `identity_principal_ids` must be set. Identity type `None` has not been applied
+> either: if the GET returned no identity for an ASE sent `None`, every plan would show the `None`
+> block again.
 
 ## Delete behaviour
 
@@ -269,6 +275,23 @@ Set `internal_encryption_enabled = false` on an environment to leave the setting
 Turning it on for an ASE that already exists is not quick. Learn: the ASE "is in an unstable
 state until the change is fully propagated", which "can take a few hours to complete", and it
 recommends against enabling it on an ASE in use. Choose before the ASE is created where you can.
+
+## Upgrading from 5.0.0 to 5.0.1
+
+No input or output is renamed and nothing is replaced. Two changes:
+
+- **`identity = { type = "None" }` removes an identity.** 5.0.0 left the identity block out for
+  `None`, and ARM keeps an identity when a PUT leaves the property out, so an ASE that already had
+  one kept it. 5.0.1 sends identity type `None`, so the next apply removes the identity from an ASE
+  that sets `None`, and an ASE that sets `None` and has no identity shows an in-place update that
+  sends it. With `schema_validation_enabled = true` the block is still left out. An ASE that leaves
+  `identity` unset or sets another type plans as before.
+- **Outputs wait for the networking configuration.** `ids`, `app_service_environment_ids_zipmap`,
+  `app_service_environments`, `dns_suffixes`, `identity_principal_ids`, `ip_ssl_address_counts`,
+  `locations` and `pricing_tiers` now depend on `azapi_update_resource.networking` as well as the
+  ASE. The values are the same; a plan or app that takes one is created after the module has
+  finished writing to the ASE, rather than while the networking configuration is still being
+  written.
 
 ## Moving from terraform-azurerm-app-service-environment
 

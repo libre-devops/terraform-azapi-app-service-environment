@@ -38,8 +38,12 @@ output "external_inbound_ip_addresses" {
 
 output "identity_principal_ids" {
   description = "Map of ASE name to the principal id of its system-assigned identity (null where it has none: identity None or UserAssigned only)."
-  value       = { for k, v in azapi_resource.this : k => try(v.identity[0].principal_id, null) }
-  depends_on  = [azapi_update_resource.networking]
+  value = {
+    for k, v in azapi_resource.this : k => (
+      strcontains(try(local.identities[k].type, "None"), "SystemAssigned") ? try(v.identity[0].principal_id, null) : null
+    )
+  }
+  depends_on = [azapi_update_resource.networking]
 }
 
 output "ids" {

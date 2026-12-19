@@ -34,11 +34,15 @@ locals {
     )
   }
 
-  # System-assigned unless the caller says otherwise: identity = { type = "None" } opts out.
+  # System-assigned unless the caller says otherwise. identity = { type = "None" } is sent as type
+  # None, because ARM keeps an identity the ASE already has when a PUT leaves the identity property
+  # out. The one exception is schema validation on: azapi's embedded schema has no identity for this
+  # type, so there the block is left out (and validation allows that only when every environment
+  # sets None).
   identities = {
     for k, v in var.app_service_environments : k => (
       v.identity == null ? { type = "SystemAssigned", identity_ids = null } :
-      v.identity.type == "None" ? null : v.identity
+      v.identity.type == "None" && var.schema_validation_enabled ? null : v.identity
     )
   }
 }
@@ -77,7 +81,8 @@ resource "azapi_resource" "this" {
 
   # azapi sends the identity block in the PUT body as it is (it strips nothing from an
   # azapi_resource body), and reads the principal id back from the GET. Schema validation has to
-  # be off for it: see schema_validation_enabled.
+  # be off for it: see schema_validation_enabled. The block is absent only for None with schema
+  # validation on.
   dynamic "identity" {
     for_each = local.identities[each.key] == null ? [] : [local.identities[each.key]]
     content {
