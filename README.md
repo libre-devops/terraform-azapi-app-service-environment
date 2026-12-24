@@ -345,6 +345,25 @@ and an `import` block in the azurerm module's.
   make an internal ASE resolvable. Zone redundancy and dedicated hosts are covered by the mocked
   tests rather than applied live (both multiply cost and force replacement).
 
+## Terraform policy
+
+[`policies`](./policies) holds [Terraform policies](https://developer.hashicorp.com/terraform/policy) for
+the resources this module manages. In an HCP Terraform or Terraform Enterprise policy set they check
+every plan, whichever module or resource block a resource comes from.
+
+| Policy | Resource | What it asks for |
+|--------|----------|------------------|
+| `app_service_environment_internal_load_balancer` | `azapi_resource` | Set `internalLoadBalancingMode` to 'Web, Publishing', so that the apps answer on a private address and not on a public one. Azure takes it only when it creates the environment. Ignore this if the environment is public on purpose. |
+| `app_service_environment_internal_encryption_on` | `azapi_resource` | Add InternalEncryption with the value true to `clusterSettings` (`internal_encryption_enabled` in the Libre DevOps module), so that traffic between front ends and workers, the pagefile and the worker disks are encrypted. Ignore this if throughput matters more. Divert the traffic of an environment in use first, because the change makes it unstable for some hours. |
+| `app_service_environment_remote_debugging_off` | `azapi_update_resource` | Set `remoteDebugEnabled` to false (`remote_debugging_enabled` in the Libre DevOps module), so that no debugger can connect to the apps in the environment. Ignore this while somebody is debugging an app. |
+
+They warn and never stop a run, and the module works the same without them. To use them, copy the
+folder at a release tag into the repository behind your policy set, and raise `enforcement_level` on
+the ones that should stop a run. They need Terraform 1.17 or later. `just policy` checks them with
+[`tfpolicy`](https://developer.hashicorp.com/terraform/policy/install), and the
+[Terraform policy standards](https://libredevops.org/docs/documents/terraform-policy-standards) say how
+they are written.
+
 ## Developing
 
 Local work needs **PowerShell 7+** and **[`just`](https://github.com/casey/just)**, because the recipes
@@ -355,13 +374,12 @@ just with `brew install just`, or `uv tool add rust-just` then `uv run just <rec
 Run `just` to list recipes: `just update-ldo-pwsh` (install or force-update LibreDevOpsHelpers from
 PSGallery), `just validate`, `just scan` (Trivy only), `just pwsh-analyze` (PSScriptAnalyzer only),
 `just schema-coverage` (every provider argument and block exposed; needs uv), `just plan`,
-`just apply`, `just destroy`, `just e2e`, `just test`, and `just docs` (the
-plan/apply/destroy recipes mirror the action, including the storage firewall dance; `just e2e`
-applies an example then always destroys it, defaulting to `minimal`, so nothing is left running;
-remember an ASE apply is hours, not minutes).
-Releasing is also `just`:
-`just increment-release [patch|minor|major]` bumps, tags, and publishes a GitHub release, and the
-Terraform Registry picks up the tag.
+`just apply`, `just destroy`, `just e2e`, `just test`, `just policy` (the Terraform policies and
+their tests; needs tfpolicy), and `just docs` (the plan/apply/destroy recipes mirror the action,
+including the storage firewall dance; `just e2e` applies an example then always destroys it,
+defaulting to `minimal`, so nothing is left running; remember an ASE apply is hours, not minutes).
+Releasing is also `just`: `just increment-release [patch|minor|major]` bumps, tags, and publishes a
+GitHub release, and the Terraform Registry picks up the tag.
 
 ## Security scan exceptions
 
